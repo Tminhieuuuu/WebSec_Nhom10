@@ -1,0 +1,494 @@
+{
+  "info": {
+    "name": "Nhóm 10 · Hiếu & Minh · 10 API SecureDocs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Chạy cả collection theo thứ tự bằng Collection Runner, 1 vòng. Dùng máy chủ thử nghiệm cục bộ, một tài khoản ngẫu nhiên mỗi lần chạy. Đặt baseUrl không kèm /api. Các biến tài khoản và mã truy cập chỉ tồn tại trong lần chạy."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3001",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Hiếu · Kiểm tra trạng thái dịch vụ",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"SecureDocs đang hoạt động\", () => {",
+              "    pm.expect(data.status).to.equal(\"ok\");",
+              "    pm.expect(data.service).to.equal(\"securedocs-api\");",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 · Hiếu · Đăng ký tài khoản",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/register",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Nhóm 10 Demo\",\n  \"email\": \"{{hmEmail}}\",\n  \"password\": \"{{hmPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "const id = pm.variables.replaceIn(\"{{$guid}}\");",
+              "pm.variables.set(\"hmEmail\", \"hm-\" + id + \"@example.test\");",
+              "pm.variables.set(\"hmPassword\", \"Aa8!\" + pm.variables.replaceIn(\"{{$guid}}\"));"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Đúng tài khoản thử\", () => {",
+              "    pm.expect(data.user.email).to.equal(pm.variables.get(\"hmEmail\"));",
+              "    pm.expect(data.user.role).to.equal(\"EMPLOYEE\");",
+              "    pm.expect(data.user).not.to.have.property(\"passwordHash\");",
+              "  });",
+              "  pm.variables.set(\"hmUserId\", data.user.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 · Hiếu · Đăng nhập",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/login",
+        "header": [
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"{{hmEmail}}\",\n  \"password\": \"{{hmPassword}}\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Đúng tài khoản thử\", () => {",
+              "    pm.expect(data.user.email).to.equal(pm.variables.get(\"hmEmail\"));",
+              "    pm.expect(data.user.role).to.equal(\"EMPLOYEE\");",
+              "    pm.expect(data.user).not.to.have.property(\"passwordHash\");",
+              "  });",
+              "  pm.test(\"Đã nhận mã đăng nhập\", () => {",
+              "    pm.expect(data.accessToken).to.be.a(\"string\").and.not.empty;",
+              "    pm.expect(data.user.id).to.equal(pm.variables.get(\"hmUserId\"));",
+              "  });",
+              "  pm.variables.set(\"hmToken\", data.accessToken);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 · Hiếu · Xem thông tin cá nhân",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/auth/me",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{hmToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Đúng tài khoản thử\", () => {",
+              "    pm.expect(data.user.email).to.equal(pm.variables.get(\"hmEmail\"));",
+              "    pm.expect(data.user.role).to.equal(\"EMPLOYEE\");",
+              "    pm.expect(data.user).not.to.have.property(\"passwordHash\");",
+              "  });",
+              "  pm.test(\"Đúng ID người dùng\", () => pm.expect(data.user.id).to.equal(pm.variables.get(\"hmUserId\")));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kiểm tra thêm · Chưa đăng nhập",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/auth/me",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 401\", () => pm.response.to.have.status(401));",
+              "if (pm.response.code === 401) {",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 · Minh · Tạo thư mục",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/folders",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{hmToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Thu muc nhom 10\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Tạo đúng thư mục của tài khoản thử\", () => {",
+              "    pm.expect(data.id).to.match(/^[a-f0-9]{24}$/i);",
+              "    pm.expect(data.name).to.equal(\"Thu muc nhom 10\");",
+              "    pm.expect(data.ownerId).to.equal(pm.variables.get(\"hmUserId\"));",
+              "  });",
+              "  pm.variables.set(\"hmFolderId\", data.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 · Minh · Xem danh sách thư mục",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/folders",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{hmToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Danh sách có thư mục mới\", () => {",
+              "    pm.expect(data.some(f => f.id === pm.variables.get(\"hmFolderId\"))).to.equal(true);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "08 · Minh · Xem chi tiết thư mục",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/folders/{{hmFolderId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{hmToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Đúng thư mục và tên\", () => {",
+              "    pm.expect(data.id).to.equal(pm.variables.get(\"hmFolderId\"));",
+              "    pm.expect(data.name).to.equal(\"Thu muc nhom 10\");",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "09 · Minh · Đổi tên thư mục",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/folders/{{hmFolderId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{hmToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"name\": \"Tai lieu nhom 10\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Đúng thư mục và tên\", () => {",
+              "    pm.expect(data.id).to.equal(pm.variables.get(\"hmFolderId\"));",
+              "    pm.expect(data.name).to.equal(\"Tai lieu nhom 10\");",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kiểm tra thêm · Đọc lại sau khi đổi tên",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/folders/{{hmFolderId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{hmToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Đúng thư mục và tên\", () => {",
+              "    pm.expect(data.id).to.equal(pm.variables.get(\"hmFolderId\"));",
+              "    pm.expect(data.name).to.equal(\"Tai lieu nhom 10\");",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "10 · Minh · Xóa thư mục trống",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/folders/{{hmFolderId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{hmToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "if (pm.response.code === 204) {",
+              "  pm.test(\"Không có nội dung trả về\", () => pm.expect(pm.response.text()).to.equal(\"\"));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "Kiểm tra thêm · Không tìm thấy sau khi xóa",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/folders/{{hmFolderId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{hmToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 404\", () => pm.response.to.have.status(404));",
+              "if (pm.response.code === 404) {",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 · Hiếu · Đăng xuất",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/auth/logout",
+        "header": [],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "if (pm.response.code === 204) {",
+              "  pm.test(\"Đã yêu cầu xóa cookie phiên\", () => {",
+              "    pm.expect(pm.response.headers.get(\"Set-Cookie\") || \"\").to.match(/securedocs_refresh=;/);",
+              "  });",
+              "  [\"hmToken\",\"hmPassword\",\"hmUserId\",\"hmFolderId\",\"hmEmail\"].forEach(key => pm.variables.unset(key));",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

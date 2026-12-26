@@ -11,6 +11,12 @@ import { AllExceptionsFilter } from './all-exceptions.filter.js';
 import { AppController } from './app.controller.js';
 import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
+import { AuditLog, AuditLogSchema } from './audit-log.schema.js';
+import { AuditService } from './audit.service.js';
+import { Document, DocumentSchema } from './document.schema.js';
+import { Folder, FolderSchema } from './folder.schema.js';
+import { FoldersController } from './folders.controller.js';
+import { FoldersService } from './folders.service.js';
 import { validateEnvironment } from './env.validation.js';
 import { MariaModule } from './mariadb.module.js';
 import { RefreshSession, RefreshSessionSchema } from './refresh-session.schema.js';
@@ -30,6 +36,9 @@ import { UsersService } from './users.service.js';
     MariaModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     MongooseModule.forFeature([
+      { name: Folder.name, schema: FolderSchema },
+      { name: Document.name, schema: DocumentSchema },
+      { name: AuditLog.name, schema: AuditLogSchema },
       { name: User.name, schema: UserSchema },
       { name: RefreshSession.name, schema: RefreshSessionSchema },
       { name: SecurityEvent.name, schema: SecurityEventSchema },
@@ -45,8 +54,9 @@ import { UsersService } from './users.service.js';
       { name: 'auth', ttl: 60_000, limit: 10 },
     ]),
   ],
-  controllers: [AppController, AuthController],
+  controllers: [AppController, AuthController, FoldersController],
   providers: [
+    FoldersService, AuditService,
     AuthService, UsersService, SecurityEventsService, JwtAccessStrategy, JwtAuthGuard,
     { provide: APP_GUARD, useClass: SecurityThrottlerGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },

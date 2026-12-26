@@ -2,15 +2,26 @@ import { Types } from 'mongoose';
 
 export type Row = Record<string, unknown>;
 export type Value = string | number | Date | Buffer | null;
+export interface Options {
+  projection?: Record<string, number>;
+  sort?: Record<string, number>;
+  limit?: number;
+  skip?: number;
+  returnDocument?: 'before' | 'after';
+}
+
 // Only the fields used by the existing domain models may become SQL identifiers.
 // _mongoBson is kept for compatibility with the initial import, never used for reads.
 export const tables = {
   users: 'name email passwordHash role departmentId status createdAt updatedAt',
+  folders: 'name ownerId departmentId parentId createdAt updatedAt',
+  documents: 'title description ownerId departmentId folderId classification status file createdAt updatedAt',
   refreshsessions: 'userId tokenHash sessionId userAgent ipAddress expiresAt createdAt updatedAt',
+  auditlogs: 'action actorId resourceType resourceId details ipAddress createdAt',
   securityevents: 'type severity userId ipAddress userAgent method endpoint reason resourceType resourceId status createdAt',
 };
-
-const ids = new Set(['_id', 'departmentId', 'userId']);
+const ids = new Set('_id departmentId ownerId parentId folderId userId actorId'.split(' '));
+const json = new Set(['file', 'details']);
 
 export function scalar(value: unknown): Value {
   if (value == null) return null;
@@ -19,9 +30,14 @@ export function scalar(value: unknown): Value {
   throw new Error('Unsupported MariaDB parameter');
 }
 
+export function encode(field: string, value: unknown): Value {
+  return json.has(field) && value != null ? JSON.stringify(value) : scalar(value);
+}
+
 export function decode(row: Row): Row {
   for (const [field, value] of Object.entries(row)) {
     if (typeof value !== 'string') continue;
+    if (json.has(field)) row[field] = JSON.parse(value);
     if (ids.has(field)) row[field] = new Types.ObjectId(value);
   }
   return row;
@@ -32,7 +48,46 @@ export function columns(table: string) {
   return ['_id', ...tables[table as keyof typeof tables].split(' ')];
 }
 
-export function field(table: string, key: string) {
-  if (!columns(table).includes(key)) throw new Error('Unknown MariaDB field');
-  return '\x60' + key + '\x60';
+export function project(fields: string[], projection: Options['projection'] = {}) {
+  const include = Object.values(projection).some(Boolean);
+  return fields.filter(key => include ? (key === '_id' ? projection[key] !== 0 : Boolean(projection[key])) : projection[key] !== 0);
+}
+
+export class SqlFilter {
+  readonly args: Value[] = [];
+  private readonly fields: string[];
+  constructor(table: string) {
+    this.fields = columns(table);
+  }
+  field(key: string) {
+    if (!this.fields.includes(key)) throw new Error('Unknown MariaDB field');
+    return '\x60' + key + '\x60';
+  }
+  private bind(value: unknown) {
+    this.args.push(scalar(value));
+    return '?';
+  }
+  where(filter: Row): string {
+    const tests = Object.entries(filter).map(([key, value]) => {
+      const field = this.field(key);
+      if (value === null) return field + ' IS NULL';
+      if (typeof value !== 'object' || value instanceof Date || value instanceof Types.ObjectId) {
+        return field + ' = ' + this.bind(value);
+      }
+      const ops = value as Row;
+      if (Object.keys(ops).length === 1 && Object.hasOwn(ops, '$ne')) {
+        return 'NOT (' + field + ' <=> ' + this.bind(ops.$ne) + ')';
+      }
+      throw new Error('Unsupported MariaDB predicate');
+    });
+    return tests.length ? '(' + tests.join(' AND ') + ')' : '1';
+  }
+  order({ sort = {}, skip = 0, limit = 0 }: Options) {
+    const clauses = Object.entries(sort).map(([key, dir]) => this.field(key) + (dir === -1 ? ' DESC' : ' ASC'));
+    if (!Number.isSafeInteger(limit) || limit < 0 || !Number.isSafeInteger(skip) || skip < 0 || (skip && !limit)) {
+      throw new Error('Invalid pagination');
+    }
+    if (clauses.length && !Object.hasOwn(sort, '_id')) clauses.push('_id ASC');
+    return (clauses.length ? ' ORDER BY ' + clauses.join(',') : '') + (limit ? ' LIMIT ' + limit + ' OFFSET ' + skip : '');
+  }
 }
