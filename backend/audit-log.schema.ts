@@ -2,6 +2,7 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Schema as MongooseSchema, Types } from 'mongoose';
 
 export enum AuditAction {
+  DOCUMENT_SHARED = 'DOCUMENT_SHARED',
   FOLDER_CREATED = 'FOLDER_CREATED',
   FOLDER_UPDATED = 'FOLDER_UPDATED',
   FOLDER_DELETED = 'FOLDER_DELETED',

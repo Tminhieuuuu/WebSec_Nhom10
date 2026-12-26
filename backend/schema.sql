@@ -98,3 +98,35 @@ CREATE TABLE auditlogs (
   FOREIGN KEY (actorId) REFERENCES users (_id),
   KEY resource_action (resourceId, action)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+-- Department directory and document sharing. Skip departments if already installed.
+CREATE TABLE departments (
+  _id CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  code VARCHAR(20) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  managerId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin,
+  status VARCHAR(32) NOT NULL,
+  createdAt DATETIME(3) NOT NULL,
+  updatedAt DATETIME(3) NOT NULL,
+  _mongoBson BLOB NOT NULL,
+  UNIQUE KEY code_1 (code),
+  UNIQUE KEY name_1 (name),
+  FOREIGN KEY (managerId) REFERENCES users (_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE documentshares (
+  _id CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  documentId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  sharedWithUserId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  permission ENUM('VIEW', 'DOWNLOAD', 'EDIT') NOT NULL,
+  expiresAt DATETIME(3),
+  sharedBy CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  createdAt DATETIME(3) NOT NULL,
+  updatedAt DATETIME(3) NOT NULL,
+  _mongoBson BLOB NOT NULL,
+  UNIQUE KEY document_recipient (documentId, sharedWithUserId),
+  KEY recipient_inbox (sharedWithUserId, createdAt, _id, expiresAt),
+  FOREIGN KEY (documentId) REFERENCES documents (_id),
+  FOREIGN KEY (sharedWithUserId) REFERENCES users (_id),
+  FOREIGN KEY (sharedBy) REFERENCES users (_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

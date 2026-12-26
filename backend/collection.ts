@@ -1,4 +1,4 @@
-import { mongo } from 'mongoose';
+import { mongo, Types } from 'mongoose';
 import { ConflictException } from '@nestjs/common';
 import type { MariaDatabase } from './database.js';
 import { columns, decode, encode, project, SqlFilter, type Options, type Row } from './sql.js';
@@ -86,6 +86,9 @@ export class MariaCollection {
       let after;
       if (before) {
         after = await this.update(before, changes);
+      } else if (options.upsert && this.name === 'documentshares') {
+        after = { _id: new Types.ObjectId(), ...filter, ...update.$setOnInsert, ...changes };
+        await this.insertOne(after);
       } else return null;
       const result = options.returnDocument === 'after' ? after : before;
       if (!result) return null;
@@ -94,6 +97,10 @@ export class MariaCollection {
   }
 
   async deleteOne(filter: Row) {
+    if (this.name === 'documentshares' && Object.keys(filter).length === 1 && filter._id instanceof Types.ObjectId) {
+      const result = await this.db.write('DELETE FROM documentshares WHERE _id=?', [filter._id.toHexString()]);
+      return { acknowledged: true, deletedCount: result.affectedRows };
+    }
     if (this.name === 'refreshsessions' && Object.keys(filter).length === 1 && typeof filter.tokenHash === 'string') {
       const result = await this.db.write('DELETE FROM refreshsessions WHERE tokenHash = ? LIMIT 1', [filter.tokenHash]);
       return { acknowledged: true, deletedCount: result.affectedRows };

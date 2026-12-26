@@ -1,0 +1,265 @@
+{
+  "info": {
+    "name": "Huy · 7 API SecureDocs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Chạy tuần tự trên cơ sở dữ liệu thử. Đặt các biến môi trường huyOwnerToken và huyRecipientToken bằng access token của chủ tài liệu và người nhận, không kèm Bearer. Đặt huyRecipientId bằng mã người nhận và huyDocumentId bằng mã tài liệu thử riêng chưa chia sẻ với người này. Bộ kiểm thử cấp, thay đổi rồi thu hồi quyền đó."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3001",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Huy · Danh sách phòng ban",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/departments",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{huyOwnerToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Danh sách phòng ban\", () => pm.expect(data).to.be.an(\"array\"));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 · Huy · Người có thể nhận tài liệu",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/shares/recipients",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{huyOwnerToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Có tài khoản nhận thử\", () => pm.expect(data.some(u => u.id === pm.variables.get(\"huyRecipientId\"))).to.be.true);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 · Huy · Chia sẻ tài liệu thử",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/shares/document/{{huyDocumentId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{huyOwnerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"sharedWithUserId\": \"{{huyRecipientId}}\",\n  \"permission\": \"VIEW\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.collectionVariables.unset('huyShareId');"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Cấp quyền xem\", () => pm.expect(data.permission).to.equal(\"VIEW\"));",
+              "  pm.collectionVariables.set(\"huyShareId\", data.id);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 · Huy · Danh sách quyền đã cấp",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/shares/document/{{huyDocumentId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{huyOwnerToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Có quyền vừa cấp\", () => pm.expect(data.some(s => s.id === pm.collectionVariables.get(\"huyShareId\"))).to.be.true);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 · Huy · Tài liệu người nhận được xem",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/shares/received?page=1&limit=20",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{huyRecipientToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Người nhận thấy tài liệu\", () => pm.expect(data.items.some(s => s.documentId.id === pm.variables.get(\"huyDocumentId\"))).to.be.true);",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 · Huy · Đổi sang quyền tải xuống",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/shares/{{huyShareId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{huyOwnerToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"permission\": \"DOWNLOAD\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Đổi quyền thành công\", () => pm.expect(data.permission).to.equal(\"DOWNLOAD\"));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "07 · Huy · Thu hồi quyền thử",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/shares/{{huyShareId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{huyOwnerToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}

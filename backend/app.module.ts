@@ -13,6 +13,11 @@ import { AuthController } from './auth.controller.js';
 import { AuthService } from './auth.service.js';
 import { AuditLog, AuditLogSchema } from './audit-log.schema.js';
 import { AuditService } from './audit.service.js';
+import { Department, DepartmentSchema } from './department.schema.js';
+import { DepartmentListController } from './department-list.controller.js';
+import { DocumentShare, DocumentShareSchema } from './document-share.schema.js';
+import { SharingController } from './sharing.controller.js';
+import { SharingService } from './sharing.service.js';
 import { Document, DocumentSchema } from './document.schema.js';
 import { Folder, FolderSchema } from './folder.schema.js';
 import { FoldersController } from './folders.controller.js';
@@ -38,6 +43,8 @@ import { UsersService } from './users.service.js';
     MongooseModule.forFeature([
       { name: Folder.name, schema: FolderSchema },
       { name: Document.name, schema: DocumentSchema },
+      { name: Department.name, schema: DepartmentSchema },
+      { name: DocumentShare.name, schema: DocumentShareSchema },
       { name: AuditLog.name, schema: AuditLogSchema },
       { name: User.name, schema: UserSchema },
       { name: RefreshSession.name, schema: RefreshSessionSchema },
@@ -54,8 +61,9 @@ import { UsersService } from './users.service.js';
       { name: 'auth', ttl: 60_000, limit: 10 },
     ]),
   ],
-  controllers: [AppController, AuthController, FoldersController],
+  controllers: [AppController, AuthController, FoldersController, DepartmentListController, SharingController],
   providers: [
+    SharingService,
     FoldersService, AuditService,
     AuthService, UsersService, SecurityEventsService, JwtAccessStrategy, JwtAuthGuard,
     { provide: APP_GUARD, useClass: SecurityThrottlerGuard },
