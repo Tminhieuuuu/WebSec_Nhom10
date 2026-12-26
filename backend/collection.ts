@@ -37,6 +37,12 @@ export class MariaCollection {
     return Number(row.total);
   }
 
+  async distinct(key: string, filter: Row) {
+    const sql = new SqlFilter(this.name);
+    const query = 'SELECT DISTINCT ' + sql.field(key) + ' FROM ' + this.name + ' WHERE ' + sql.where(filter);
+    return (await this.db.read(query, sql.args)).map(row => decode(row)[key]);
+  }
+
   private async checkRootName(row: Row) {
     // In MariaDB UNIQUE(ownerId,parentId,name) permits multiple NULL parents.
     if (this.name !== 'folders' || row.parentId != null) return;
@@ -91,6 +97,11 @@ export class MariaCollection {
       if (!result) return null;
       return Object.fromEntries(project(this.fields, options.projection).map(key => [key, result[key]]));
     });
+  }
+
+  async updateOne(filter: Row, update: Update) {
+    const result = await this.findOneAndUpdate(filter, update, { returnDocument: 'after' });
+    return { acknowledged: true, matchedCount: Number(Boolean(result)), modifiedCount: Number(Boolean(result)) };
   }
 
   async deleteOne(filter: Row) {

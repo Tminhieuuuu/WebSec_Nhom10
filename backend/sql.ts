@@ -16,11 +16,12 @@ export const tables = {
   users: 'name email passwordHash role departmentId status createdAt updatedAt',
   folders: 'name ownerId departmentId parentId createdAt updatedAt',
   documents: 'title description ownerId departmentId folderId classification status file createdAt updatedAt',
+  documentshares: 'documentId sharedWithUserId permission expiresAt sharedBy createdAt updatedAt',
   refreshsessions: 'userId tokenHash sessionId userAgent ipAddress expiresAt createdAt updatedAt',
   auditlogs: 'action actorId resourceType resourceId details ipAddress createdAt',
   securityevents: 'type severity userId ipAddress userAgent method endpoint reason resourceType resourceId status createdAt',
 };
-const ids = new Set('_id departmentId ownerId parentId folderId userId actorId'.split(' '));
+const ids = new Set('_id departmentId ownerId parentId folderId documentId sharedWithUserId sharedBy userId actorId'.split(' '));
 const json = new Set(['file', 'details']);
 
 export function scalar(value: unknown): Value {
@@ -69,16 +70,35 @@ export class SqlFilter {
   }
   where(filter: Row): string {
     const tests = Object.entries(filter).map(([key, value]) => {
+      if (key === '$and' || key === '$or') {
+        if (!Array.isArray(value)) throw new Error('Invalid predicate');
+        if (!value.length) return key === '$and' ? '1' : '0';
+        return '(' + value.map(child => this.where(child)).join(key === '$and' ? ' AND ' : ' OR ') + ')';
+      }
       const field = this.field(key);
       if (value === null) return field + ' IS NULL';
       if (typeof value !== 'object' || value instanceof Date || value instanceof Types.ObjectId) {
         return field + ' = ' + this.bind(value);
       }
       const ops = value as Row;
-      if (Object.keys(ops).length === 1 && Object.hasOwn(ops, '$ne')) {
-        return 'NOT (' + field + ' <=> ' + this.bind(ops.$ne) + ')';
+      // All current search endpoints escape user input for a literal case-insensitive substring.
+      if (typeof ops.$regex === 'string' && ops.$options === 'i' && Object.keys(ops).length === 2) {
+        const text = ops.$regex.replace(/\\(.)/gs, '$1');
+        return 'LOCATE(LOWER(' + this.bind(text) + '), LOWER(' + field + ')) > 0';
       }
-      throw new Error('Unsupported MariaDB predicate');
+      if (!Object.keys(ops).length) throw new Error('Empty field predicate');
+      return '(' + Object.entries(ops).map(([op, operand]) => {
+        switch (op) {
+          case '$in': {
+            if (!Array.isArray(operand)) throw new Error('Invalid IN values');
+            if (!operand.length) return '0';
+            return field + ' IN (' + operand.map(v => this.bind(v)).join(',') + ')';
+          }
+          case '$ne': return 'NOT (' + field + ' <=> ' + this.bind(operand) + ')';
+          case '$gt': return field + ' > ' + this.bind(operand);
+          default: throw new Error('Unsupported MariaDB predicate');
+        }
+      }).join(' AND ') + ')';
     });
     return tests.length ? '(' + tests.join(' AND ') + ')' : '1';
   }

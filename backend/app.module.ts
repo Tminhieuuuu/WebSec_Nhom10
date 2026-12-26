@@ -14,6 +14,10 @@ import { AuthService } from './auth.service.js';
 import { AuditLog, AuditLogSchema } from './audit-log.schema.js';
 import { AuditService } from './audit.service.js';
 import { Document, DocumentSchema } from './document.schema.js';
+import { DocumentShare, DocumentShareSchema } from './document-share.schema.js';
+import { DocumentsController } from './documents.controller.js';
+import { DocumentsService } from './documents.service.js';
+import { FileStorageService } from './file-storage.service.js';
 import { Folder, FolderSchema } from './folder.schema.js';
 import { FoldersController } from './folders.controller.js';
 import { FoldersService } from './folders.service.js';
@@ -38,6 +42,7 @@ import { UsersService } from './users.service.js';
     MongooseModule.forFeature([
       { name: Folder.name, schema: FolderSchema },
       { name: Document.name, schema: DocumentSchema },
+      { name: DocumentShare.name, schema: DocumentShareSchema },
       { name: AuditLog.name, schema: AuditLogSchema },
       { name: User.name, schema: UserSchema },
       { name: RefreshSession.name, schema: RefreshSessionSchema },
@@ -54,8 +59,9 @@ import { UsersService } from './users.service.js';
       { name: 'auth', ttl: 60_000, limit: 10 },
     ]),
   ],
-  controllers: [AppController, AuthController, FoldersController],
+  controllers: [AppController, AuthController, FoldersController, DocumentsController],
   providers: [
+    DocumentsService, FileStorageService,
     FoldersService, AuditService,
     AuthService, UsersService, SecurityEventsService, JwtAccessStrategy, JwtAuthGuard,
     { provide: APP_GUARD, useClass: SecurityThrottlerGuard },
