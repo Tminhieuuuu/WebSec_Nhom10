@@ -1,11 +1,13 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { ConflictException, Injectable, Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { createPool, type Pool, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
+import { createPool, type Pool, type PoolConnection, type RowDataPacket, type ResultSetHeader } from 'mysql2/promise';
 import { columns, tables, type Row, type Value } from './sql.js';
 
 @Injectable()
 export class MariaDatabase implements OnModuleInit, OnModuleDestroy {
   private readonly pool: Pool;
+  private readonly current = new AsyncLocalStorage<PoolConnection>();
 
   constructor(config: ConfigService) {
     this.pool = createPool({
@@ -27,9 +29,25 @@ export class MariaDatabase implements OnModuleInit, OnModuleDestroy {
 
   async onModuleDestroy() { await this.pool.end(); }
 
+  async transaction<T>(work: () => Promise<T>): Promise<T> {
+    if (this.current.getStore()) return work();
+    const conn = await this.pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const result = await this.current.run(conn, work);
+      await conn.commit();
+      return result;
+    } catch (error) {
+      await conn.rollback();
+      throw error;
+    } finally {
+      conn.release();
+    }
+  }
+
   private async execute<T extends RowDataPacket[] | ResultSetHeader>(sql: string, args: Value[]) {
     try {
-      const [result] = await this.pool.execute<T>(sql, args);
+      const [result] = await (this.current.getStore() ?? this.pool).execute<T>(sql, args);
       return result;
     } catch (error) {
       // Do not propagate the SQL, original duplicate value, or session hashes to logs.

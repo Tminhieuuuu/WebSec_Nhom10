@@ -51,3 +51,34 @@ CREATE TABLE `securityevents` (
 
 ALTER TABLE refreshsessions ADD FOREIGN KEY (userId) REFERENCES users (_id);
 ALTER TABLE securityevents ADD FOREIGN KEY (userId) REFERENCES users (_id);
+
+-- Existing five-route databases only need the two tables below.
+CREATE TABLE departments (
+  _id CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  code VARCHAR(20) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  managerId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin,
+  status VARCHAR(32) NOT NULL,
+  createdAt DATETIME(3) NOT NULL,
+  updatedAt DATETIME(3) NOT NULL,
+  _mongoBson BLOB NOT NULL,
+  UNIQUE KEY code_1 (code),
+  UNIQUE KEY name_1 (name),
+  FOREIGN KEY (managerId) REFERENCES users (_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE auditlogs (
+  _id CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  action VARCHAR(80) NOT NULL,
+  actorId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  resourceType VARCHAR(50) NOT NULL,
+  resourceId VARCHAR(80) NOT NULL,
+  details JSON,
+  ipAddress VARCHAR(80),
+  createdAt DATETIME(3) NOT NULL,
+  _mongoBson BLOB NOT NULL,
+  FOREIGN KEY (actorId) REFERENCES users (_id),
+  KEY actor_time (actorId, createdAt),
+  KEY created_at (createdAt)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+ALTER TABLE users ADD FOREIGN KEY (departmentId) REFERENCES departments (_id);

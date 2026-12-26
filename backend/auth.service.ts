@@ -4,7 +4,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
 import argon2 from 'argon2';
-import { Model } from 'mongoose';
+import { Model, Types } from 'mongoose';
 import { SecurityEventType } from './security-event.schema.js';
 import { SecurityEventsService } from './security-events.service.js';
 import type { UserDocument } from './user.schema.js';
@@ -15,6 +15,7 @@ import { RegisterDto } from './register.dto.js';
 import { RefreshSession, RefreshSessionDocument } from './refresh-session.schema.js';
 
 export interface ClientContext { ipAddress?: string; userAgent?: string }
+interface RefreshPayload { sub: string; sid: string; type: 'refresh' }
 
 @Injectable()
 export class AuthService {
@@ -71,6 +72,38 @@ export class AuthService {
     return this.createSession(user, context);
   }
 
+  async refresh(refreshToken: string, context: ClientContext) {
+    let payload: RefreshPayload;
+    try {
+      payload = await this.jwt.verifyAsync<RefreshPayload>(refreshToken, {
+        secret: this.refreshSecret,
+      });
+      if (payload.type !== 'refresh') throw new Error('wrong token type');
+    } catch {
+      await this.recordInvalidToken(context, 'Refresh token verification failed');
+      throw new UnauthorizedException('Invalid session');
+    }
+
+    if (!Types.ObjectId.isValid(payload.sub)) {
+      await this.recordInvalidToken(context, 'Refresh token subject was invalid');
+      throw new UnauthorizedException('Invalid session');
+    }
+
+    const tokenHash = this.hashRefreshToken(refreshToken);
+    const session = await this.sessions.findOneAndDelete({
+      tokenHash,
+      userId: new Types.ObjectId(payload.sub),
+      sessionId: payload.sid,
+      expiresAt: { $gt: new Date() },
+    });
+    const user = session ? await this.users.findActiveById(payload.sub) : null;
+    if (!session || !user) {
+      await this.recordInvalidToken(context, 'Refresh token was revoked, expired, or replayed');
+      throw new UnauthorizedException('Invalid session');
+    }
+    return this.createSession(user, context);
+  }
+
   async logout(refreshToken?: string) {
     if (refreshToken) {
       await this.sessions.deleteOne({ tokenHash: this.hashRefreshToken(refreshToken) });
@@ -116,5 +149,17 @@ export class AuthService {
 
   private hashRefreshToken(token: string) {
     return createHmac('sha256', this.refreshSecret).update(token).digest('hex');
+  }
+
+  private recordInvalidToken(context: ClientContext, reason: string) {
+    return this.securityEvents.record({
+      type: SecurityEventType.INVALID_TOKEN,
+      severity: 'MEDIUM',
+      ipAddress: context.ipAddress,
+      userAgent: context.userAgent,
+      method: 'POST',
+      endpoint: '/api/auth/refresh',
+      reason,
+    });
   }
 }

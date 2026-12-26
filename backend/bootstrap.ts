@@ -23,7 +23,7 @@ export async function createApp() {
   app.enableCors({
     origin: config.getOrThrow<string>('CORS_ORIGINS').split(',').map((value) => value.trim()),
     credentials: true,
-    methods: ['GET', 'POST'],
+    methods: ['GET', 'POST', 'PATCH', 'DELETE'],
     allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
   });
   app.useGlobalPipes(

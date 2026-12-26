@@ -1,46 +1,73 @@
 import { mongo } from 'mongoose';
 import type { MariaDatabase } from './database.js';
-import { columns, decode, field, scalar, type Row } from './sql.js';
+import { columns, decode, encode, project, SqlFilter, type Options, type Row } from './sql.js';
 
-// Limit the SecureDocs Mongoose adapter to the queries used by the five routes.
+type Update = { $set?: Row; $setOnInsert?: Row };
+type Group = { _id: unknown; count: { $sum: number } };
+
+// A Mongoose driver for the operations used by SecureDocs. Mongoose still applies
+// schema casts, defaults, validators, timestamps, population and JSON transforms.
 export class MariaCollection {
   readonly collectionName: string;
-
+  private readonly fields: string[];
   constructor(readonly name: string, private readonly db: MariaDatabase) {
-    columns(name);
     this.collectionName = name;
+    this.fields = columns(name);
   }
 
-  async findOne(filter: Row) {
-    if (this.name === 'users' && Object.keys(filter).length === 1 && typeof filter.email === 'string') {
-      const [user] = await this.db.read(
-        'SELECT ' + columns('users').join(',') + ' FROM users WHERE email = ? LIMIT 1',
-        [filter.email],
-      );
-      return user ? decode(user) : null;
-    }
-    if (this.name === 'users' && Object.keys(filter).length === 2 && filter._id && filter.status === 'ACTIVE') {
-      const [user] = await this.db.read(
-        'SELECT _id, name, email, role, departmentId, status FROM users WHERE _id = ? AND status = ? LIMIT 1',
-        [scalar(filter._id), filter.status],
-      );
-      return user ? decode(user) : null;
-    }
-    throw new Error('Unsupported user lookup');
+  private async rows(filter: Row, options: Options, lock = false) {
+    const sql = new SqlFilter(this.name);
+    const fields = project(this.fields, options.projection);
+    const query = 'SELECT ' + fields.map(k => sql.field(k)).join(',') + ' FROM ' + this.name +
+      ' WHERE ' + sql.where(filter) + sql.order(options) + (lock ? ' FOR UPDATE' : '');
+    return (await this.db.read(query, sql.args)).map(decode);
   }
 
-  async deleteOne(filter: Row) {
-    if (this.name !== 'refreshsessions' || Object.keys(filter).length !== 1 || typeof filter.tokenHash !== 'string') {
-      throw new Error('Expected a refresh session hash');
+  find(filter: Row, options: Options = {}) {
+    return { toArray: () => this.rows(filter, options) };
+  }
+
+  async findOne(filter: Row, options: Options = {}) {
+    return (await this.rows(filter, { ...options, limit: 1 }))[0] ?? null;
+  }
+
+  async countDocuments(filter: Row) {
+    const sql = new SqlFilter(this.name);
+    const [row] = await this.db.read('SELECT COUNT(*) AS total FROM ' + this.name + ' WHERE ' + sql.where(filter), sql.args);
+    return Number(row.total);
+  }
+
+  async distinct(key: string, filter: Row) {
+    const sql = new SqlFilter(this.name);
+    const query = 'SELECT DISTINCT ' + sql.field(key) + ' FROM ' + this.name + ' WHERE ' + sql.where(filter);
+    return (await this.db.read(query, sql.args)).map(row => decode(row)[key]);
+  }
+
+  aggregate(pipeline: [{ $match: Row }, { $group: Group }, { $sort: Row }]) {
+    // The dashboard groups blocked events by severity, type, or UTC calendar day.
+    const group = pipeline[1]?.$group;
+    if (this.name !== 'securityevents' || pipeline.length !== 3 || !pipeline[0].$match || group?.count?.$sum !== 1) {
+      throw new Error('Unsupported MariaDB aggregation');
     }
-    const result = await this.db.write('DELETE FROM refreshsessions WHERE tokenHash = ? LIMIT 1', [filter.tokenHash]);
-    return { acknowledged: true, deletedCount: result.affectedRows };
+    const key = group._id;
+    let expression: string;
+    if (key === '$severity' || key === '$type') expression = key.slice(1);
+    else if (typeof key === 'object' && key && '$dateToString' in key &&
+      (key.$dateToString as Row).date === '$createdAt' && (key.$dateToString as Row).format === '%Y-%m-%d') {
+      expression = "DATE_FORMAT(createdAt,'%Y-%m-%d')";
+    } else throw new Error('Unsupported MariaDB grouping');
+    const sql = new SqlFilter(this.name);
+    const query = 'SELECT ' + expression + ' AS _id, COUNT(*) AS count FROM securityevents WHERE ' +
+      sql.where(pipeline[0].$match) + ' GROUP BY ' + expression +
+      (pipeline[2].$sort.count === -1 ? ' ORDER BY count DESC, 1 ASC' : ' ORDER BY 1 ASC');
+    return { toArray: () => this.db.read(query, sql.args) };
   }
 
   async insertOne(row: Row) {
+    const sql = new SqlFilter(this.name);
     const keys = Object.keys(row).filter(key => row[key] !== undefined);
-    const names = keys.map(key => field(this.name, key)).concat('_mongoBson');
-    const args = keys.map(key => scalar(row[key]));
+    const names = keys.map(key => sql.field(key)).concat('_mongoBson');
+    const args = keys.map(key => encode(key, row[key]));
     args.push(Buffer.from(mongo.BSON.serialize(row, { ignoreUndefined: true })));
     if (this.name === 'refreshsessions') {
       await this.db.write('DELETE FROM refreshsessions WHERE expiresAt <= UTC_TIMESTAMP(3) LIMIT 100');
@@ -48,5 +75,46 @@ export class MariaCollection {
     const placeholders = names.map(() => '?').join(',');
     await this.db.write('INSERT INTO ' + this.name + ' (' + names.join(',') + ') VALUES (' + placeholders + ')', args);
     return { acknowledged: true, insertedId: row._id };
+  }
+
+  private async update(row: Row, changes: Row) {
+    const sql = new SqlFilter(this.name);
+    const keys = Object.keys(changes).filter(key => changes[key] !== undefined);
+    if (keys.includes('_id')) throw new Error('Cannot update a primary key');
+    const updated = { ...row, ...changes };
+    const setters = keys.map(key => sql.field(key) + '=?').concat('_mongoBson=?');
+    const args = keys.map(key => encode(key, changes[key]));
+    args.push(Buffer.from(mongo.BSON.serialize(updated, { ignoreUndefined: true })), String(row._id));
+    await this.db.write('UPDATE ' + this.name + ' SET ' + setters.join(',') + ' WHERE _id=?', args);
+    return updated;
+  }
+
+  async findOneAndUpdate(filter: Row, update: Update, options: Options = {}) {
+    if (!update.$set || Object.keys(update).some(k => k !== '$set' && k !== '$setOnInsert')) {
+      throw new Error('Unsupported MariaDB update');
+    }
+    const changes = update.$set;
+    return this.db.transaction(async () => {
+      const [before] = await this.rows(filter, { limit: 1 }, true);
+      if (!before) return null;
+      const after = await this.update(before, changes);
+      const result = options.returnDocument === 'after' ? after : before;
+      return Object.fromEntries(project(this.fields, options.projection).map(key => [key, result[key]]));
+    });
+  }
+
+  async findOneAndDelete(filter: Row, options: Options = {}) {
+    // Lock and consume a refresh session atomically, including the expiration check.
+    return this.db.transaction(async () => {
+      const [row] = await this.rows(filter, { projection: options.projection, limit: 1 }, true);
+      if (!row) return null;
+      await this.db.write('DELETE FROM ' + this.name + ' WHERE _id=?', [String(row._id)]);
+      return row;
+    });
+  }
+
+  async deleteOne(filter: Row) {
+    const result = await this.findOneAndDelete(filter);
+    return { acknowledged: true, deletedCount: Number(Boolean(result)) };
   }
 }

@@ -19,6 +19,16 @@ import { SecurityEventsService } from './security-events.service.js';
 import { SecurityThrottlerGuard } from './security-throttler.guard.js';
 import { User, UserSchema } from './user.schema.js';
 import { UsersService } from './users.service.js';
+import { AdminUsersController } from './admin-users.controller.js';
+import { AdminSecurityController } from './admin-security.controller.js';
+import { AdminAuditController } from './admin-audit.controller.js';
+import { ActivityController } from './activity.controller.js';
+import { AuditLog, AuditLogSchema } from './audit-log.schema.js';
+import { AuditService } from './audit.service.js';
+import { Department, DepartmentSchema } from './department.schema.js';
+import { DepartmentsController } from './departments.controller.js';
+import { DepartmentsService } from './departments.service.js';
+import { RolesGuard } from './roles.guard.js';
 
 @Module({
   imports: [
@@ -30,6 +40,8 @@ import { UsersService } from './users.service.js';
     MariaModule,
     PassportModule.register({ defaultStrategy: 'jwt' }),
     MongooseModule.forFeature([
+      { name: Department.name, schema: DepartmentSchema },
+      { name: AuditLog.name, schema: AuditLogSchema },
       { name: User.name, schema: UserSchema },
       { name: RefreshSession.name, schema: RefreshSessionSchema },
       { name: SecurityEvent.name, schema: SecurityEventSchema },
@@ -45,8 +57,12 @@ import { UsersService } from './users.service.js';
       { name: 'auth', ttl: 60_000, limit: 10 },
     ]),
   ],
-  controllers: [AppController, AuthController],
+  controllers: [
+    AppController, AuthController, AdminUsersController, AdminSecurityController,
+    AdminAuditController, ActivityController, DepartmentsController,
+  ],
   providers: [
+    AuditService, DepartmentsService, RolesGuard,
     AuthService, UsersService, SecurityEventsService, JwtAccessStrategy, JwtAuthGuard,
     { provide: APP_GUARD, useClass: SecurityThrottlerGuard },
     { provide: APP_FILTER, useClass: AllExceptionsFilter },
