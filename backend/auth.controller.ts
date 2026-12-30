@@ -45,6 +45,17 @@ export class AuthController {
     return safeResult;
   }
 
+  @Post('refresh')
+  @HttpCode(200)
+  @Throttle({ auth: { limit: 10, ttl: 60_000 } })
+  async refresh(@Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const token = request.cookies?.[REFRESH_COOKIE] as string | undefined;
+    const result = await this.auth.refresh(token ?? '', this.context(request));
+    this.setRefreshCookie(response, result.refreshToken);
+    const { refreshToken: _secret, ...safeResult } = result;
+    return safeResult;
+  }
+
   @Post('logout')
   @HttpCode(204)
   async logout(@Req() request: Request, @Res({ passthrough: true }) response: Response) {

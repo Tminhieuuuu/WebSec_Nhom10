@@ -52,7 +52,37 @@ CREATE TABLE `securityevents` (
 ALTER TABLE refreshsessions ADD FOREIGN KEY (userId) REFERENCES users (_id);
 ALTER TABLE securityevents ADD FOREIGN KEY (userId) REFERENCES users (_id);
 
--- Folder API. On the original auth-only database, run just the following block once.
+CREATE TABLE departments (
+  _id CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  code VARCHAR(20) NOT NULL,
+  name VARCHAR(100) NOT NULL,
+  managerId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin,
+  status VARCHAR(32) NOT NULL,
+  createdAt DATETIME(3) NOT NULL,
+  updatedAt DATETIME(3) NOT NULL,
+  _mongoBson BLOB NOT NULL,
+  UNIQUE KEY code_1 (code),
+  UNIQUE KEY name_1 (name),
+  FOREIGN KEY (managerId) REFERENCES users (_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE auditlogs (
+  _id CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  action VARCHAR(80) NOT NULL,
+  actorId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  resourceType VARCHAR(50) NOT NULL,
+  resourceId VARCHAR(80) NOT NULL,
+  details JSON,
+  ipAddress VARCHAR(80),
+  createdAt DATETIME(3) NOT NULL,
+  _mongoBson BLOB NOT NULL,
+  FOREIGN KEY (actorId) REFERENCES users (_id),
+  KEY resource_action (resourceId, action),
+  KEY actor_time (actorId, createdAt),
+  KEY created_at (createdAt)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+ALTER TABLE users ADD FOREIGN KEY (departmentId) REFERENCES departments (_id);
+
 CREATE TABLE folders (
   _id CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
   name VARCHAR(120) NOT NULL,
@@ -85,16 +115,39 @@ CREATE TABLE documents (
   KEY folder_status (folderId, status)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
 
-CREATE TABLE auditlogs (
+CREATE TABLE documentshares (
   _id CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
-  action VARCHAR(80) NOT NULL,
-  actorId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
-  resourceType VARCHAR(50) NOT NULL,
-  resourceId VARCHAR(80) NOT NULL,
-  details JSON,
-  ipAddress VARCHAR(80),
+  documentId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  sharedWithUserId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  permission ENUM('VIEW', 'DOWNLOAD', 'EDIT') NOT NULL,
+  expiresAt DATETIME(3),
+  sharedBy CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
   createdAt DATETIME(3) NOT NULL,
+  updatedAt DATETIME(3) NOT NULL,
   _mongoBson BLOB NOT NULL,
-  FOREIGN KEY (actorId) REFERENCES users (_id),
-  KEY resource_action (resourceId, action)
+  UNIQUE KEY document_recipient (documentId, sharedWithUserId),
+  KEY recipient_inbox (sharedWithUserId, createdAt, _id, expiresAt),
+  FOREIGN KEY (documentId) REFERENCES documents (_id),
+  FOREIGN KEY (sharedWithUserId) REFERENCES users (_id),
+  FOREIGN KEY (sharedBy) REFERENCES users (_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE documentfiles (
+  documentId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin PRIMARY KEY,
+  storageName VARCHAR(255) NOT NULL,
+  originalName TEXT NOT NULL,
+  mimeType VARCHAR(255) NOT NULL,
+  extension VARCHAR(64) NOT NULL,
+  size BIGINT UNSIGNED NOT NULL,
+  sha256 CHAR(64) NOT NULL,
+  source VARCHAR(32) NOT NULL,
+  FOREIGN KEY (documentId) REFERENCES documents (_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;
+
+CREATE TABLE documentfilechunks (
+  documentId CHAR(24) CHARACTER SET ascii COLLATE ascii_bin NOT NULL,
+  partNo INT UNSIGNED NOT NULL,
+  content MEDIUMBLOB NOT NULL,
+  PRIMARY KEY (documentId,partNo),
+  FOREIGN KEY (documentId) REFERENCES documentfiles (documentId)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_bin;

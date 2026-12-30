@@ -20,6 +20,7 @@ class EnvironmentVariables {
   @IsInt() @Min(1) @Type(() => Number) REFRESH_TOKEN_TTL_DAYS = 7;
   @IsOptional() @IsIn(['true', 'false']) COOKIE_SECURE?: string;
   @IsString() @IsNotEmpty() CORS_ORIGINS = 'http://127.0.0.1:5173';
+  @IsInt() @Min(1) @Max(10_485_760) @Type(() => Number) MAX_FILE_SIZE_BYTES = 10_485_760;
   @IsInt() @Min(0) @Type(() => Number) TRUST_PROXY_HOPS = 0;
 }
 

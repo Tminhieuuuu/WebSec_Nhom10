@@ -1,0 +1,295 @@
+{
+  "info": {
+    "name": "Minh · 6 API tài liệu SecureDocs",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "description": "Dùng Collection Runner trên máy chủ thử nghiệm. Đặt biến môi trường minhToken bằng access token, không kèm Bearer. Ở yêu cầu đầu, chọn một tệp PNG, JPEG, PDF hoặc DOCX hợp lệ tối đa 10 MiB trong trường file và lưu yêu cầu. Chạy tuần tự một vòng. Bộ kiểm thử chỉ sửa và xóa mềm tài liệu vừa tạo."
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://127.0.0.1:3001",
+      "type": "string"
+    }
+  ],
+  "item": [
+    {
+      "name": "01 · Minh · Tải tài liệu lên",
+      "request": {
+        "method": "POST",
+        "url": "{{baseUrl}}/api/documents",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{minhToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            {
+              "key": "title",
+              "value": "Tai lieu Minh {{$guid}}",
+              "type": "text"
+            },
+            {
+              "key": "classification",
+              "value": "INTERNAL",
+              "type": "text"
+            },
+            {
+              "key": "file",
+              "type": "file",
+              "src": ""
+            }
+          ]
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.variables.set(\"minhDocumentId\", \"\");"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 201\", () => pm.response.to.have.status(201));",
+              "if (pm.response.code === 201) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Đã lưu tệp\", () => {",
+              "    pm.expect(data.id).to.match(/^[a-f0-9]{24}$/i);",
+              "    pm.expect(data.status).to.equal(\"ACTIVE\");",
+              "    pm.expect(data.file.size).to.be.above(0);",
+              "    pm.variables.set(\"minhDocumentId\", data.id);",
+              "    pm.variables.set(\"minhFileSize\", data.file.size);",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "02 · Minh · Danh sách tài liệu",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/documents?sortBy=createdAt&sortOrder=desc&limit=20",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{minhToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[a-f0-9]{24}$/i.test(pm.variables.get(\"minhDocumentId\") || \"\")) pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  const data = pm.response.json();",
+              "  pm.test(\"Có tài liệu vừa tạo\", () => pm.expect(data.items.map(item => item.id)).to.include(pm.variables.get(\"minhDocumentId\")));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "03 · Minh · Chi tiết tài liệu",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/documents/{{minhDocumentId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{minhToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[a-f0-9]{24}$/i.test(pm.variables.get(\"minhDocumentId\") || \"\")) pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  pm.test(\"Đúng mã tài liệu\", () => pm.expect(pm.response.json().id).to.equal(pm.variables.get(\"minhDocumentId\")));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "04 · Minh · Cập nhật tài liệu",
+      "request": {
+        "method": "PATCH",
+        "url": "{{baseUrl}}/api/documents/{{minhDocumentId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{minhToken}}"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        },
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"title\": \"Tài liệu Minh đã sửa\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[a-f0-9]{24}$/i.test(pm.variables.get(\"minhDocumentId\") || \"\")) pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  pm.test(\"Đã đổi tên\", () => pm.expect(pm.response.json().title).to.equal(\"Tài liệu Minh đã sửa\"));",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "05 · Minh · Tải tệp xuống",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/api/documents/{{minhDocumentId}}/download",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{minhToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[a-f0-9]{24}$/i.test(pm.variables.get(\"minhDocumentId\") || \"\")) pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 200\", () => pm.response.to.have.status(200));",
+              "if (pm.response.code === 200) {",
+              "  pm.test(\"Đúng kích thước tệp\", () => {",
+              "    pm.expect(pm.response.headers.get(\"Content-Disposition\")).to.match(/^attachment/);",
+              "    pm.expect(Number(pm.response.headers.get(\"Content-Length\"))).to.equal(Number(pm.variables.get(\"minhFileSize\")));",
+              "  });",
+              "}"
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "name": "06 · Minh · Xóa tài liệu",
+      "request": {
+        "method": "DELETE",
+        "url": "{{baseUrl}}/api/documents/{{minhDocumentId}}",
+        "header": [
+          {
+            "key": "Authorization",
+            "value": "Bearer {{minhToken}}"
+          }
+        ],
+        "auth": {
+          "type": "noauth"
+        }
+      },
+      "event": [
+        {
+          "listen": "prerequest",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "if (!/^[a-f0-9]{24}$/i.test(pm.variables.get(\"minhDocumentId\") || \"\")) pm.execution.skipRequest();"
+            ]
+          }
+        },
+        {
+          "listen": "test",
+          "script": {
+            "type": "text/javascript",
+            "exec": [
+              "pm.test(\"HTTP 204\", () => pm.response.to.have.status(204));",
+              "if (pm.response.code === 204) {",
+              "  pm.test(\"Phản hồi rỗng\", () => pm.expect(pm.response.text()).to.equal(\"\"));",
+              "  pm.variables.set(\"minhDocumentId\", \"\");",
+              "}"
+            ]
+          }
+        }
+      ]
+    }
+  ]
+}
